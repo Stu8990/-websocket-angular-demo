@@ -8,15 +8,39 @@ import { Subscription } from 'rxjs'
 		<div class="h-screen max-w-4xl mx-auto flex flex-col bg-white shadow-xl">
 			<!-- Header -->
 			<div
-				class="bg-white border-b border-gray-200 px-4 sm:px-6 py-3 sm:py-4 flex justify-between items-center shadow-sm flex-shrink-0">
-				<h2 class="text-lg sm:text-xl font-semibold text-gray-900">WebSocket Chat</h2>
-				<div class="flex items-center gap-2">
-					<div
-						class="w-2 h-2 rounded-full transition-colors"
-						[ngClass]="connected ? 'bg-green-500' : 'bg-red-500'"></div>
-					<span class="text-sm text-gray-600">{{
-						connected ? 'Conectado' : 'Desconectado'
-					}}</span>
+				class="bg-white border-b border-gray-200 px-4 sm:px-6 py-3 sm:py-4 shadow-sm flex-shrink-0">
+				<div class="flex justify-between items-center mb-3">
+					<h2 class="text-lg sm:text-xl font-semibold text-gray-900">WebSocket Chat</h2>
+					<div class="flex items-center gap-2">
+						<div
+							class="w-2 h-2 rounded-full transition-colors"
+							[ngClass]="connected ? 'bg-green-500' : 'bg-red-500'"></div>
+						<span class="text-sm text-gray-600">{{
+							connected ? 'Conectado' : 'Desconectado'
+						}}</span>
+					</div>
+				</div>
+
+				<!-- Contadores de estadísticas -->
+				<div class="flex flex-wrap gap-3 sm:gap-4">
+					<div class="flex items-center gap-2 bg-blue-50 px-3 py-1.5 rounded-lg">
+						<div class="flex flex-col">
+							<span class="text-xs text-gray-600">Mensajes enviados</span>
+							<span class="text-sm font-bold text-blue-700">{{ messageCount }}</span>
+						</div>
+					</div>
+					<div class="flex items-center gap-2 bg-green-50 px-3 py-1.5 rounded-lg">
+						<div class="flex flex-col">
+							<span class="text-xs text-gray-600">Usuarios conectados</span>
+							<span class="text-sm font-bold text-green-700">{{ connectedUsers }}</span>
+						</div>
+					</div>
+					<div class="flex items-center gap-2 bg-red-50 px-3 py-1.5 rounded-lg">
+						<div class="flex flex-col">
+							<span class="text-xs text-gray-600">Usuarios desconectados</span>
+							<span class="text-sm font-bold text-red-700">{{ disconnectedUsers }}</span>
+						</div>
+					</div>
 				</div>
 			</div>
 
@@ -233,6 +257,12 @@ export class WsDemoComponent implements OnInit, OnDestroy {
 	selectedFilePreviewUrl: string = ''
 	modalImageUrl: string = ''
 	modalImageName: string = ''
+
+	// Contadores de estadísticas
+	messageCount = 0
+	connectedUsers = 0
+	disconnectedUsers = 0
+
 	private subMsg?: Subscription
 	private subStatus?: Subscription
 
@@ -240,8 +270,17 @@ export class WsDemoComponent implements OnInit, OnDestroy {
 
 	ngOnInit(): void {
 		this.subMsg = this.ws.messages$().subscribe((msg) => {
-			// Solo mostrar mensajes que NO son del sistema o bienvenida
-			if (msg.type !== 'system' && msg.type !== 'welcome') {
+			console.log('[WS-DEMO] Mensaje recibido:', msg)
+
+			// Manejar estadísticas
+			if (msg.type === 'stats' && msg.payload) {
+				console.log('[WS-DEMO] Estadísticas recibidas:', msg.payload)
+				this.messageCount = msg.payload.messageCount || 0
+				this.connectedUsers = msg.payload.connectedUsers || 0
+				this.disconnectedUsers = msg.payload.disconnectedUsers || 0
+			}
+			// Solo mostrar mensajes que NO son del sistema, bienvenida o estadísticas
+			else if (msg.type !== 'system' && msg.type !== 'welcome' && msg.type !== 'stats') {
 				this.messages.unshift(msg)
 			}
 		})

@@ -1,8 +1,7 @@
 // src/app/services/websocket.service.ts
 import { Injectable, OnDestroy } from '@angular/core'
 import { webSocket, WebSocketSubject } from 'rxjs/webSocket'
-import { Observable, Subject, timer, Subscription } from 'rxjs'
-import { retryWhen, delayWhen, tap } from 'rxjs/operators'
+import { Observable, Subject, Subscription } from 'rxjs'
 
 export interface WSMessage {
 	type?: string
@@ -14,13 +13,14 @@ export interface WSMessage {
 	providedIn: 'root',
 })
 export class WebsocketService implements OnDestroy {
-	private WS_URL = 'ws://localhost:8080'
+	private WS_URL = 'ws://localhost:8081'
 	private socket$?: WebSocketSubject<WSMessage>
 	private connectionStatus$ = new Subject<boolean>()
 	private incoming$ = new Subject<WSMessage>()
 	private reconnectInterval = 3000
 	private manualClose = false
 	private sub?: Subscription
+	private reconnectTimeout?: any
 
 	public messages$(): Observable<WSMessage> {
 		return this.incoming$.asObservable()
@@ -35,6 +35,20 @@ export class WebsocketService implements OnDestroy {
 	}
 
 	private connect() {
+		// Limpiar timeout de reconexión si existe
+		if (this.reconnectTimeout) {
+			clearTimeout(this.reconnectTimeout)
+			this.reconnectTimeout = undefined
+		}
+
+		// Limpiar conexión anterior si existe
+		if (this.sub) {
+			this.sub.unsubscribe()
+		}
+		if (this.socket$) {
+			this.socket$.complete()
+		}
+
 		this.manualClose = false
 		this.socket$ = webSocket<WSMessage>({
 			url: this.WS_URL,
@@ -54,29 +68,25 @@ export class WebsocketService implements OnDestroy {
 		})
 
 		this.sub = this.socket$
-			.pipe(
-				retryWhen((errors) =>
-					errors.pipe(
-						tap((err) => {
-							console.warn('[WS] socket error', err)
-							this.connectionStatus$.next(false)
-						}),
-						delayWhen(() => timer(this.reconnectInterval))
-					)
-				)
-			)
 			.subscribe(
 				(msg) => {
 					this.incoming$.next(msg)
 				},
 				(err) => {
 					console.error('[WS] subscription error', err)
+					this.connectionStatus$.next(false)
+					if (!this.manualClose) this.tryReconnect()
 				}
 			)
 	}
 
 	private tryReconnect() {
-		setTimeout(() => {
+		// Evitar múltiples timeouts de reconexión
+		if (this.reconnectTimeout) {
+			return
+		}
+
+		this.reconnectTimeout = setTimeout(() => {
 			if (!this.manualClose) {
 				this.connect()
 			}
@@ -97,6 +107,13 @@ export class WebsocketService implements OnDestroy {
 
 	public close() {
 		this.manualClose = true
+
+		// Cancelar cualquier reconexión pendiente
+		if (this.reconnectTimeout) {
+			clearTimeout(this.reconnectTimeout)
+			this.reconnectTimeout = undefined
+		}
+
 		if (this.socket$) {
 			this.socket$.complete()
 		}

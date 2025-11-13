@@ -1,19 +1,52 @@
 // server-ws.js
 const WebSocket = require('ws')
 
-const wss = new WebSocket.Server({ port: 8080 }, () => {
-	console.log('WebSocket server listening on ws://localhost:8080')
+// Contadores globales
+let messageCount = 0
+let connectedUsers = 0
+let disconnectedUsers = 0
+
+const wss = new WebSocket.Server({ port: 8081 }, () => {
+	console.log('WebSocket server listening on ws://localhost:8081')
 })
+
+// Función para enviar estadísticas a todos los clientes
+function broadcastStats() {
+	const stats = JSON.stringify({
+		type: 'stats',
+		payload: {
+			messageCount,
+			connectedUsers,
+			disconnectedUsers,
+		},
+	})
+
+	wss.clients.forEach((client) => {
+		if (client.readyState === WebSocket.OPEN) {
+			client.send(stats)
+		}
+	})
+}
 
 wss.on('connection', (ws, req) => {
 	console.log('Client connected')
+
+	// Incrementar usuarios conectados
+	connectedUsers++
+	console.log(`Usuarios conectados: ${connectedUsers}`)
 
 	// send welcome
 	ws.send(
 		JSON.stringify({ type: 'system', payload: { message: 'Bienvenido al WS de prueba' } })
 	)
 
+	// Enviar estadísticas al nuevo cliente
+	broadcastStats()
+
 	ws.on('message', (raw) => {
+		// Incrementar contador de mensajes
+		messageCount++
+		console.log(`Total de mensajes: ${messageCount}`)
 		console.log('Received message from client')
 		let msg
 		try {
@@ -67,10 +100,22 @@ wss.on('connection', (ws, req) => {
 				client.send(broadcast)
 			}
 		})
+
+		// Enviar estadísticas actualizadas después del broadcast
+		broadcastStats()
 	})
 
 	ws.on('close', () => {
 		console.log('Client disconnected')
+
+		// Decrementar usuarios conectados e incrementar desconectados
+		connectedUsers--
+		disconnectedUsers++
+		console.log(`Usuarios conectados: ${connectedUsers}`)
+		console.log(`Usuarios desconectados (total): ${disconnectedUsers}`)
+
+		// Enviar estadísticas actualizadas
+		broadcastStats()
 	})
 
 	ws.on('error', (err) => {
